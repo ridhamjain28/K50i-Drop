@@ -1,0 +1,28 @@
+{
+  "name": "k50i-drop",
+  "version": "1.0.0",
+  "description": "Private self-hosted AirDrop PWA for Redmi K50i and Windows PC",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "bar": "electron electron-main.js",
+    "test": "node test/smoke.test.js"
+  },
+  "keywords": [
+    "airdrop",
+    "lan",
+    "file-transfer",
+    "pwa",
+    "websocket"
+  ],
+  "type": "commonjs",
+  "dependencies": {
+    "busboy": "^1.6.0",
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0"
+  }
+}

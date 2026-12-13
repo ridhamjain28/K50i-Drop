@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>K50i Edge Drop</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: #eef2f8;
+    }
+
+    .stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      pointer-events: none;
+    }
+
+    /* GPU-composited slide-out shelf: fixed dimensions, smooth transform */
+    .shelf {
+      pointer-events: auto;
+      position: relative;
+      width: 256px;
+      height: 226px;
+      border-radius: 18px 0 0 18px;
+      background: rgba(15, 21, 33, 0.94);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      border-right: none;
+      box-shadow: -8px 0 28px rgba(0, 0, 0, 0.48);
+      transform: translateX(234px);
+      will-change: transform, box-shadow, border-color;
+      transition:
+        transform 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 0.22s ease,
+        box-shadow 0.22s ease,
+        background 0.22s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px 18px 18px 26px;
+      cursor: pointer;
+    }
+
+    /* Glowing accent strip visible on the right edge when collapsed */
+    .edge-strip {
+      position: absolute;
+      left: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 22px;
+      height: 164px;
+      border-radius: 14px 0 0 14px;
+      background: linear-gradient(180deg, #10b981, #06b6d4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.22s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .handle-grip {
+      width: 4px;
+      height: 46px;
+      border-radius: 999px;
+      background: rgba(6, 18, 23, 0.78);
+    }
+
+    .shelf.expanded {
+      transform: translateX(0);
+    }
+
+    .shelf.expanded .edge-strip {
+      opacity: 0;
+      transform: translateY(-50%) scaleX(0.4);
+      pointer-events: none;
+    }
+
+    .shelf.dragover {
+      border-color: #34d399;
+      background: rgba(12, 34, 30, 0.96);
+      box-shadow: -10px 0 36px rgba(16, 185, 129, 0.38);
+    }
+
+    .panel-content {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 8px;
+      opacity: 0;
+      transform: translateX(14px);
+      transition:
+        opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1) 0.05s,
+        transform 0.3s cubic-bezier(0.16, 1, 0.3, 1) 0.04s;
+    }
+
+    .shelf.expanded .panel-content {
+      opacity: 1;
+      transform: translateX(0);
+    }
+
+    .icon-circle {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #10b981, #06b6d4);
+      display: grid;
+      place-items: center;
+      color: #061217;
+      font-weight: 800;
+      font-size: 20px;
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .shelf.dragover .icon-circle {
+      transform: scale(1.1);
+    }
+
+    .title {
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+
+    .subtitle {
+      font-size: 0.78rem;
+      color: #94a3b8;
+      line-height: 1.35;
+    }
+
+    .progress-wrap {
+      width: 100%;
+      height: 6px;
+      background: #0b0f17;
+      border-radius: 999px;
+      overflow: hidden;
+      display: none;
+    }
+
+    .progress-wrap.active {
+      display: block;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #10b981, #06b6d4);
+      transition: width 0.14s ease-out;
+    }
+
+    .dash-btn {
+      margin-top: 2px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .dash-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div id="shelf" class="shelf" title="Drag files here to send to Redmi K50i">
+      <div class="edge-strip">
+        <div class="handle-grip"></div>
+      </div>
+      <div class="panel-content">
+        <div id="icon-circle" class="icon-circle">↑</div>
+        <div id="title" class="title">Drop to Send to K50i</div>
+        <div id="subtitle" class="subtitle">Release files here to push straight to your phone</div>
+        <div id="progress-wrap" class="progress-wrap">
+          <div id="progress-fill" class="progress-fill"></div>
+        </div>
+        <button id="dash-btn" class="dash-btn" type="button">Open Dashboard</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const { ipcRenderer } = require('electron');
+    const fs = require('fs');
+    const path = require('path');
+
+    const shelf = document.getElementById('shelf');
+    const titleEl = document.getElementById('title');
+    const subtitleEl = document.getElementById('subtitle');
+    const iconCircle = document.getElementById('icon-circle');
+    const progressWrap = document.getElementById('progress-wrap');
+    const progressFill = document.getElementById('progress-fill');
+    const dashBtn = document.getElementById('dash-btn');
+
+    const SERVER_URL = 'http://127.0.0.1:3456';
+    let collapseTimer = null;
+    let isUploading = false;
+
+    function expand(isDrag = false) {
+      clearTimeout(collapseTimer);
+      ipcRenderer.send('bar:set-ignore-mouse', false);
+      shelf.classList.add('expanded');
+      if (isDrag) shelf.classList.add('dragover');
+    }
+
+    function scheduleCollapse(delay = 300) {
+      if (isUploading) return;
+      clearTimeout(collapseTimer);
+      collapseTimer = setTimeout(() => {
+        shelf.classList.remove('expanded', 'dragover');
+        setTimeout(() => {
+          if (!shelf.classList.contains('expanded')) {
+            ipcRenderer.send('bar:set-ignore-mouse', true);
+          }
+        }, 320);
+      }, delay);
+    }
+
+    shelf.addEventListener('mouseenter', () => expand(false));
+    shelf.addEventListener('mouseleave', () => scheduleCollapse(260));
+
+    window.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      expand(true);
+    });
+
+    window.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      expand(true);
+    });
+
+    shelf.addEventListener('dragleave', (e) => {
+      if (!shelf.contains(e.relatedTarget)) {
+        shelf.classList.remove('dragover');
+        scheduleCollapse(300);
+      }
+    });
+
+    shelf.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      shelf.classList.remove('dragover');
+      const files = Array.from(e.dataTransfer?.files || []);
+      if (files.length === 0) {
+        scheduleCollapse(300);
+        return;
+      }
+      await sendFilesToServer(files);
+    });
+
+    dashBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      ipcRenderer.send('bar:open-dashboard');
+    });
+
+    async function sendFilesToServer(files) {
+      isUploading = true;
+      expand(false);
+      progressWrap.classList.add('active');
+      progressFill.style.width = '10%';
+      iconCircle.textContent = '…';
+      titleEl.textContent = `Sending ${files.length} file${files.length > 1 ? 's' : ''}…`;
+      subtitleEl.textContent = files[0].name;
+
+      try {
+        const form = new FormData();
+        for (const f of files) {
+          const filePath = f.path;
+          const blob = typeof fs.openAsBlob === 'function'
+            ? await fs.openAsBlob(filePath, { type: f.type || 'application/octet-stream' })
+            : new Blob([fs.readFileSync(filePath)], { type: f.type || 'application/octet-stream' });
+          form.append('files', blob, path.basename(filePath));
+        }
+
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `${SERVER_URL}/api/upload`);
+        await new Promise((resolve, reject) => {
+          xhr.upload.onprogress = (ev) => {
+            if (ev.lengthComputable) {
+              const pct = Math.round((ev.loaded / ev.total) * 100);
+              progressFill.style.width = `${pct}%`;
+            }
+          };
+          xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`HTTP ${xhr.status}`)));
+          xhr.onerror = () => reject(new Error('Network error'));
+          xhr.send(form);
+        });
+
+        iconCircle.textContent = '✓';
+        titleEl.textContent = 'Sent to Redmi K50i!';
+        subtitleEl.textContent = `${files.length} file${files.length > 1 ? 's' : ''} ready on phone`;
+        progressFill.style.width = '100%';
+      } catch (err) {
+        iconCircle.textContent = '!';
+        titleEl.textContent = 'Send failed';
+        subtitleEl.textContent = err.message;
+      } finally {
+        isUploading = false;
+        setTimeout(() => {
+          progressWrap.classList.remove('active');
+          progressFill.style.width = '0%';
+          iconCircle.textContent = '↑';
+          titleEl.textContent = 'Drop to Send to K50i';
+          subtitleEl.textContent = 'Release files here to push straight to your phone';
+          scheduleCollapse(200);
+        }, 1600);
+      }
+    }
+  </script>
+</body>
+</html>
