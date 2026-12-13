@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - 'android/**'
+      - '.github/workflows/build-apk.yml'
 
 jobs:
   build-apk:
@@ -18,6 +19,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Run Unit Tests
+        working-directory: android
+        run: gradle testDebugUnitTest
       - name: Build Debug APK
         working-directory: android
         run: gradle assembleDebug

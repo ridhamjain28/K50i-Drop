@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">K50i Drop</string>
+    <string name="notification_channel_name">File &amp; Share Transfers</string>
+    <string name="notification_channel_description">Upload and download progress notifications</string>
 </resources>

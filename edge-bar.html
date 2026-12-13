@@ -13,7 +13,7 @@
       background: transparent;
       overflow: hidden;
       font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-      color: #eef2f8;
+      color: #FFFFFF;
     }
 
     .stage {
@@ -31,12 +31,11 @@
       position: relative;
       width: 256px;
       height: 226px;
-      border-radius: 18px 0 0 18px;
-      background: rgba(15, 21, 33, 0.94);
-      backdrop-filter: blur(18px);
-      border: 1px solid rgba(16, 185, 129, 0.45);
+      border-radius: 16px 0 0 16px;
+      background: #0D0D0D;
+      border: 1px solid rgba(255, 255, 255, 0.14);
       border-right: none;
-      box-shadow: -8px 0 28px rgba(0, 0, 0, 0.48);
+      box-shadow: -8px 0 24px rgba(0, 0, 0, 0.55);
       transform: translateX(234px);
       will-change: transform, box-shadow, border-color;
       transition:
@@ -51,7 +50,7 @@
       cursor: pointer;
     }
 
-    /* Glowing accent strip visible on the right edge when collapsed */
+    /* Crisp white strip visible on the right edge when collapsed */
     .edge-strip {
       position: absolute;
       left: 0;
@@ -59,8 +58,8 @@
       transform: translateY(-50%);
       width: 22px;
       height: 164px;
-      border-radius: 14px 0 0 14px;
-      background: linear-gradient(180deg, #10b981, #06b6d4);
+      border-radius: 12px 0 0 12px;
+      background: #FFFFFF;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -68,10 +67,10 @@
     }
 
     .handle-grip {
-      width: 4px;
-      height: 46px;
+      width: 3px;
+      height: 44px;
       border-radius: 999px;
-      background: rgba(6, 18, 23, 0.78);
+      background: #000000;
     }
 
     .shelf.expanded {
@@ -85,9 +84,9 @@
     }
 
     .shelf.dragover {
-      border-color: #34d399;
-      background: rgba(12, 34, 30, 0.96);
-      box-shadow: -10px 0 36px rgba(16, 185, 129, 0.38);
+      border-color: #FFFFFF;
+      background: #171717;
+      box-shadow: -10px 0 28px rgba(0, 0, 0, 0.7);
     }
 
     .panel-content {
@@ -110,37 +109,37 @@
     }
 
     .icon-circle {
-      width: 46px;
-      height: 46px;
+      width: 44px;
+      height: 44px;
       border-radius: 50%;
-      background: linear-gradient(135deg, #10b981, #06b6d4);
+      background: #FFFFFF;
       display: grid;
       place-items: center;
-      color: #061217;
-      font-weight: 800;
-      font-size: 20px;
+      color: #000000;
+      font-weight: 700;
+      font-size: 19px;
       transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     .shelf.dragover .icon-circle {
-      transform: scale(1.1);
+      transform: scale(1.06);
     }
 
     .title {
-      font-weight: 700;
-      font-size: 0.95rem;
+      font-weight: 600;
+      font-size: 0.94rem;
     }
 
     .subtitle {
       font-size: 0.78rem;
-      color: #94a3b8;
+      color: #A1A1AA;
       line-height: 1.35;
     }
 
     .progress-wrap {
       width: 100%;
-      height: 6px;
-      background: #0b0f17;
+      height: 5px;
+      background: #171717;
       border-radius: 999px;
       overflow: hidden;
       display: none;
@@ -153,24 +152,26 @@
     .progress-fill {
       height: 100%;
       width: 0%;
-      background: linear-gradient(90deg, #10b981, #06b6d4);
+      background: #FFFFFF;
       transition: width 0.14s ease-out;
     }
 
     .dash-btn {
       margin-top: 2px;
-      background: rgba(255, 255, 255, 0.08);
+      background: #171717;
       border: 1px solid rgba(255, 255, 255, 0.14);
-      color: #e2e8f0;
+      color: #FFFFFF;
       border-radius: 8px;
-      padding: 5px 10px;
+      padding: 5px 11px;
       font-size: 0.75rem;
+      font-weight: 500;
       cursor: pointer;
-      transition: background 0.15s ease;
+      transition: background 0.15s ease, border-color 0.15s ease;
     }
 
     .dash-btn:hover {
-      background: rgba(255, 255, 255, 0.16);
+      background: #262626;
+      border-color: rgba(255, 255, 255, 0.24);
     }
   </style>
 </head>

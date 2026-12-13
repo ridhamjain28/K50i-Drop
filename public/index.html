@@ -3,14 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#090d14" />
+  <meta name="theme-color" content="#000000" />
   <title>K50i Drop</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <div class="ambient-bg" aria-hidden="true"></div>
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <!-- Pairing / Lock Screen (shown to unpaired remote devices) -->
@@ -127,10 +126,11 @@
         <div class="card composer-card">
           <div id="dropzone" class="dropzone" tabindex="0">
             <div class="dropzone-inner">
-              <div class="drop-orbit" aria-hidden="true">
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 19V5"/>
-                  <path d="M5 12l7-7 7 7"/>
+              <div class="drop-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 17V5"/>
+                  <path d="M6 11l6-6 6 6"/>
+                  <path d="M5 20h14"/>
                 </svg>
               </div>
               <div class="drop-title">Drop files, folders, or paste screenshot (Ctrl+V)</div>

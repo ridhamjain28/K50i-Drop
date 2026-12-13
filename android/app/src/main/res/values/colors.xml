@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="k50i_bg">#000000</color>
+    <color name="k50i_surface">#121212</color>
+    <color name="k50i_white">#FFFFFF</color>
+    <color name="k50i_muted">#98989D</color>
+</resources>

@@ -1,0 +1,4 @@
+target/
+.k50i-config.json
+.k50i-history.json
+.k50i-island.json

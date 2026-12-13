@@ -1,290 +1,370 @@
 package com.k50idrop.app
 
+import android.Manifest
 import android.content.Intent
-import android.graphics.Color
-import android.net.Uri
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.provider.OpenableColumns
-import android.view.Gravity
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
-import org.json.JSONObject
-import java.io.BufferedOutputStream
-import java.io.OutputStreamWriter
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.UUID
-import java.util.concurrent.Executors
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import coil.Coil
+import coil.ImageLoader
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import com.k50idrop.app.data.DocumentTreeHelper
+import com.k50idrop.app.model.ConnectionState
+import com.k50idrop.app.ui.AppTab
+import com.k50idrop.app.ui.K50iColors
+import com.k50idrop.app.ui.K50iDropTheme
+import com.k50idrop.app.ui.MainViewModel
+import com.k50idrop.app.ui.PairNetworksScreen
+import com.k50idrop.app.ui.ShareProgressCard
+import com.k50idrop.app.ui.TransferFeedScreen
+import com.k50idrop.app.ui.TransferNotifications
+import com.k50idrop.app.ui.UiOneShotEvent
+import kotlinx.coroutines.launch
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : ComponentActivity() {
 
-    private val prefs by lazy { getSharedPreferences("k50i_drop_prefs", MODE_PRIVATE) }
-    private val executor = Executors.newSingleThreadExecutor()
+    private val viewModel: MainViewModel by viewModels()
 
-    private lateinit var urlInput: EditText
-    private lateinit var pinInput: EditText
-    private lateinit var statusView: TextView
+    private val openMultipleDocsLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.uploadDocumentUris(uris)
+        }
+    }
 
+    private val openFolderTreeLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            viewModel.uploadFolderTree(treeUri)
+        }
+    }
+
+    private val qrScannerLauncher = registerForActivityResult(ScanContract()) { result ->
+        val scanned = result.contents?.trim().orEmpty()
+        if (scanned.isNotEmpty()) {
+            viewModel.pairWithQrOrLink(scanned, viewModel.uiState.value.deviceName)
+        }
+    }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0B0F17"))
-            setPadding(56, 84, 56, 56)
-        }
+        TransferNotifications.ensureChannel(this)
+        requestNotificationPermissionIfNeeded()
 
-        val title = TextView(this).apply {
-            text = "K50i Drop"
-            textSize = 24f
-            setTextColor(Color.parseColor("#EEF2F8"))
-        }
+        Coil.setImageLoader(
+            ImageLoader.Builder(this)
+                .okHttpClient(viewModel.apiClient.sharedHttpClient)
+                .crossfade(true)
+                .build()
+        )
 
-        val subtitle = TextView(this).apply {
-            text = "Pair once with your PC, then use Android Share → K50i Drop anywhere."
-            textSize = 14f
-            setTextColor(Color.parseColor("#93A1B8"))
-            setPadding(0, 8, 0, 32)
-        }
-
-        urlInput = EditText(this).apply {
-            hint = "PC URL (e.g. http://10.10.0.159:3456)"
-            setText(prefs.getString("server_url", "http://10.10.0.159:3456"))
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#64748B"))
-        }
-
-        pinInput = EditText(this).apply {
-            hint = "6-digit Pairing PIN"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#64748B"))
-        }
-
-        val pairBtn = Button(this).apply {
-            text = "Pair with PC"
-            setOnClickListener { pairWithPc() }
-        }
-
-        val openWebBtn = Button(this).apply {
-            text = "Open Web App in Browser"
-            setOnClickListener {
-                val base = normalizeUrl(urlInput.text.toString())
-                if (base.isNotEmpty()) {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(base)))
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.events.collect { event ->
+                    when (event) {
+                        is UiOneShotEvent.ToastMessage -> {
+                            Toast.makeText(this@MainActivity, event.text, Toast.LENGTH_SHORT).show()
+                        }
+                        UiOneShotEvent.FinishShareActivity -> {
+                            finish()
+                        }
+                    }
                 }
             }
         }
 
-        statusView = TextView(this).apply {
-            textSize = 14f
-            setTextColor(Color.parseColor("#10B981"))
-            gravity = Gravity.START
-            setPadding(0, 28, 0, 0)
-            val savedToken = prefs.getString("device_token", null)
-            text = if (savedToken != null) "Status: Paired & ready for Share Sheet" else "Status: Not paired yet"
+        handleIncomingIntent(intent)
+
+        setContent {
+            K50iDropTheme {
+                val state by viewModel.uiState.collectAsState()
+
+                val statusDotColor = when (state.connectionState) {
+                    ConnectionState.CONNECTED -> K50iColors.DotOnline
+                    ConnectionState.CONNECTING, ConnectionState.PROBING -> K50iColors.DotConnecting
+                    ConnectionState.DISCONNECTED, ConnectionState.UNPAIRED -> K50iColors.DotOffline
+                }
+
+                Scaffold(
+                    containerColor = K50iColors.BgDark,
+                    topBar = {
+                        Column {
+                            TopAppBar(
+                                colors = TopAppBarDefaults.topAppBarColors(
+                                    containerColor = K50iColors.BgDark,
+                                    titleContentColor = K50iColors.TextPrimary,
+                                ),
+                                title = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Image(
+                                            painter = painterResource(R.drawable.ic_launcher_foreground),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(34.dp),
+                                        )
+                                        Column {
+                                            Text(
+                                                text = "K50i Drop",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(7.dp)
+                                                        .clip(CircleShape)
+                                                        .background(statusDotColor),
+                                                )
+                                                Spacer(modifier = Modifier.width(5.dp))
+                                                Text(
+                                                    text = state.connectionState.label,
+                                                    fontSize = 11.sp,
+                                                    color = K50iColors.TextMuted,
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                                actions = {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = K50iColors.SurfaceElevated,
+                                        border = BorderStroke(1.dp, K50iColors.BorderSubtle),
+                                        modifier = Modifier.padding(end = 12.dp),
+                                    ) {
+                                        Text(
+                                            text = state.activeProfile?.name ?: "Unpaired",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (state.isPaired) K50iColors.TextPrimary else K50iColors.TextMuted,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                },
+                            )
+                            HorizontalDivider(thickness = 1.dp, color = K50iColors.BorderSubtle)
+                        }
+                    },
+                    bottomBar = {
+                        Column {
+                            HorizontalDivider(thickness = 1.dp, color = K50iColors.BorderSubtle)
+                            NavigationBar(
+                                containerColor = K50iColors.SurfaceDark,
+                                contentColor = K50iColors.TextPrimary,
+                            ) {
+                                NavigationBarItem(
+                                    selected = state.currentTab == AppTab.TRANSFER,
+                                    onClick = { viewModel.selectTab(AppTab.TRANSFER) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Send,
+                                            contentDescription = AppTab.TRANSFER.label,
+                                        )
+                                    },
+                                    label = { Text(AppTab.TRANSFER.label, fontSize = 11.sp) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = K50iColors.PrimaryWhite,
+                                        selectedTextColor = K50iColors.PrimaryWhite,
+                                        indicatorColor = K50iColors.SurfaceElevated,
+                                        unselectedIconColor = K50iColors.TextMuted,
+                                        unselectedTextColor = K50iColors.TextMuted,
+                                    ),
+                                )
+                                NavigationBarItem(
+                                    selected = state.currentTab == AppTab.NETWORKS,
+                                    onClick = { viewModel.selectTab(AppTab.NETWORKS) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Settings,
+                                            contentDescription = AppTab.NETWORKS.label,
+                                        )
+                                    },
+                                    label = { Text(AppTab.NETWORKS.label, fontSize = 11.sp) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = K50iColors.PrimaryWhite,
+                                        selectedTextColor = K50iColors.PrimaryWhite,
+                                        indicatorColor = K50iColors.SurfaceElevated,
+                                        unselectedIconColor = K50iColors.TextMuted,
+                                        unselectedTextColor = K50iColors.TextMuted,
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                ) { innerPadding ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                            .background(K50iColors.BgDark),
+                    ) {
+                        ShareProgressCard(
+                            shareState = state.shareTransferState,
+                            onRetry = { payload -> viewModel.retrySharePayload(payload) },
+                            onOpenPair = {
+                                viewModel.selectTab(AppTab.NETWORKS)
+                            },
+                            onDismiss = { viewModel.dismissShareOverlay(openFeed = true) },
+                        )
+
+                        when (state.currentTab) {
+                            AppTab.TRANSFER -> {
+                                TransferFeedScreen(
+                                    state = state,
+                                    onPickFiles = {
+                                        openMultipleDocsLauncher.launch(arrayOf("*/*"))
+                                    },
+                                    onPickFolder = {
+                                        openFolderTreeLauncher.launch(null)
+                                    },
+                                    onComposerChange = viewModel::updateComposerText,
+                                    onSendText = viewModel::sendComposerText,
+                                    onPasteAndSend = viewModel::pasteAndSend,
+                                    onFilterChange = viewModel::selectFilter,
+                                    onRefresh = viewModel::refreshItems,
+                                    onAutoProbe = viewModel::autoProbeProfiles,
+                                    onDownloadItem = viewModel::downloadFeedItem,
+                                    onDeleteItem = viewModel::deleteFeedItem,
+                                    onSendToPcClipboard = viewModel::sendToPcClipboard,
+                                    onOpenPairTab = { viewModel.selectTab(AppTab.NETWORKS) },
+                                    onPreviewImage = viewModel::openImagePreview,
+                                )
+                            }
+
+                            AppTab.NETWORKS -> {
+                                PairNetworksScreen(
+                                    state = state,
+                                    onScanQr = { launchQrScanner() },
+                                    onPairWithQrLink = viewModel::pairWithQrOrLink,
+                                    onPairWithPin = { url, pin, deviceName ->
+                                        viewModel.pairWithPin(url, pin, deviceName)
+                                    },
+                                    onAutoProbe = viewModel::autoProbeProfiles,
+                                    onActivateProfile = viewModel::activateProfile,
+                                    onAddOrUpdateProfile = viewModel::addOrUpdateProfile,
+                                    onDeleteProfile = viewModel::deleteProfile,
+                                    onUnpairAll = viewModel::unpairAll,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
 
-        root.addView(title)
-        root.addView(subtitle)
-        root.addView(urlInput)
-        root.addView(pinInput)
-        root.addView(pairBtn)
-        root.addView(openWebBtn)
-        root.addView(statusView)
-        setContentView(root)
+    override fun onStart() {
+        super.onStart()
+        viewModel.onForeground()
+    }
 
-        handleShareIntent(intent)
+    override fun onStop() {
+        super.onStop()
+        viewModel.onBackground()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleShareIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
     }
 
-    private fun normalizeUrl(raw: String): String {
-        val trimmed = raw.trim().trimEnd('/')
-        if (trimmed.isEmpty()) return ""
-        return if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) trimmed else "http://$trimmed"
+    private fun launchQrScanner() {
+        val options = ScanOptions()
+            .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            .setPrompt("Point at the K50i Drop QR code on your PC")
+            .setCameraId(0)
+            .setBeepEnabled(false)
+            .setBarcodeImageEnabled(false)
+            .setOrientationLocked(false)
+        qrScannerLauncher.launch(options)
     }
 
-    private fun pairWithPc() {
-        val baseUrl = normalizeUrl(urlInput.text.toString())
-        val pin = pinInput.text.toString().trim()
-        if (baseUrl.isEmpty() || pin.isEmpty()) {
-            statusView.text = "Enter both PC URL and 6-digit PIN."
-            return
-        }
-        statusView.text = "Pairing…"
-
-        executor.execute {
-            try {
-                val conn = (URL("$baseUrl/api/pair").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    setRequestProperty("Content-Type", "application/json")
-                    doOutput = true
-                    connectTimeout = 5000
-                    readTimeout = 10000
-                }
-                val body = JSONObject().apply {
-                    put("pin", pin)
-                    put("deviceName", "${Build.MANUFACTURER} ${Build.MODEL}")
-                }
-                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use {
-                    it.write(body.toString())
-                }
-                val code = conn.responseCode
-                val respText = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                    ?.bufferedReader()?.readText().orEmpty()
-                if (code !in 200..299) {
-                    throw RuntimeException("HTTP $code: $respText")
-                }
-                val json = JSONObject(respText)
-                val token = json.getString("token")
-                prefs.edit()
-                    .putString("server_url", baseUrl)
-                    .putString("device_token", token)
-                    .apply()
-
-                runOnUiThread {
-                    statusView.text = "Paired! You can now share from any app → K50i Drop."
-                    Toast.makeText(this, "Paired with PC!", Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    statusView.text = "Pairing failed: ${e.message}"
-                }
-            }
-        }
-    }
-
-    private fun handleShareIntent(intent: Intent?) {
+    private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         val action = intent.action ?: return
-        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
 
-        val baseUrl = prefs.getString("server_url", null)
-        val token = prefs.getString("device_token", null)
-        if (baseUrl.isNullOrEmpty() || token.isNullOrEmpty()) {
-            statusView.text = "Please pair with your PC first before sharing."
-            return
-        }
-
-        val uris = mutableListOf<Uri>()
-        if (action == Intent.ACTION_SEND) {
-            @Suppress("DEPRECATION")
-            val single: Uri? = intent.getParcelableExtra(Intent.EXTRA_STREAM)
-            if (single != null) uris.add(single)
-        } else {
-            @Suppress("DEPRECATION")
-            val many: ArrayList<Uri>? = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
-            if (many != null) uris.addAll(many)
-        }
-
-        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
-        if (uris.isEmpty() && !sharedText.isNullOrBlank()) {
-            sendSharedText(baseUrl, token, sharedText)
-        } else if (uris.isNotEmpty()) {
-            sendSharedFiles(baseUrl, token, uris)
-        }
-    }
-
-    private fun sendSharedText(baseUrl: String, token: String, text: String) {
-        statusView.text = "Sending text to PC…"
-        executor.execute {
-            try {
-                val conn = (URL("$baseUrl/api/text").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("x-device-token", token)
-                    doOutput = true
-                    connectTimeout = 5000
-                }
-                val body = JSONObject().apply { put("text", text) }
-                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use {
-                    it.write(body.toString())
-                }
-                if (conn.responseCode !in 200..299) {
-                    throw RuntimeException("HTTP ${conn.responseCode}")
-                }
-                runOnUiThread {
-                    Toast.makeText(this, "Sent to PC!", Toast.LENGTH_SHORT).show()
-                    finish()
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    statusView.text = "Send failed: ${e.message}"
-                }
+        if (action == Intent.ACTION_SEND || action == Intent.ACTION_SEND_MULTIPLE) {
+            val uris = DocumentTreeHelper.extractSharedUris(intent)
+            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+            if (uris.isNotEmpty() || !sharedText.isNullOrBlank()) {
+                viewModel.handleSharePayload(uris, sharedText)
+            }
+        } else if (action == Intent.ACTION_VIEW) {
+            val data = intent.dataString ?: return
+            if (data.contains("pair", ignoreCase = true) && data.contains("t=")) {
+                viewModel.pairWithQrOrLink(data, viewModel.uiState.value.deviceName)
             }
         }
     }
 
-    private fun sendSharedFiles(baseUrl: String, token: String, uris: List<Uri>) {
-        statusView.text = "Sending ${uris.size} file(s) to PC…"
-        executor.execute {
-            try {
-                val boundary = "----K50iDrop${UUID.randomUUID()}"
-                val conn = (URL("$baseUrl/api/upload").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    setChunkedStreamingMode(64 * 1024)
-                    setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-                    setRequestProperty("x-device-token", token)
-                    doOutput = true
-                    connectTimeout = 8000
-                }
-
-                BufferedOutputStream(conn.outputStream).use { out ->
-                    for (uri in uris) {
-                        val fileName = resolveFileName(uri)
-                        val mime = contentResolver.getType(uri) ?: "application/octet-stream"
-                        val header = "--$boundary\r\n" +
-                            "Content-Disposition: form-data; name=\"files\"; filename=\"$fileName\"\r\n" +
-                            "Content-Type: $mime\r\n\r\n"
-                        out.write(header.toByteArray(Charsets.UTF_8))
-
-                        contentResolver.openInputStream(uri)?.use { input ->
-                            val buf = ByteArray(64 * 1024)
-                            while (true) {
-                                val read = input.read(buf)
-                                if (read == -1) break
-                                out.write(buf, 0, read)
-                            }
-                        }
-                        out.write("\r\n".toByteArray(Charsets.UTF_8))
-                    }
-                    out.write("--$boundary--\r\n".toByteArray(Charsets.UTF_8))
-                    out.flush()
-                }
-
-                if (conn.responseCode !in 200..299) {
-                    throw RuntimeException("HTTP ${conn.responseCode}")
-                }
-                runOnUiThread {
-                    Toast.makeText(this, "Sent ${uris.size} file(s) to PC!", Toast.LENGTH_SHORT).show()
-                    finish()
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    statusView.text = "Upload failed: ${e.message}"
-                }
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
-    }
-
-    private fun resolveFileName(uri: Uri): String {
-        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (idx >= 0) {
-                    val name = cursor.getString(idx)
-                    if (!name.isNullOrBlank()) return name
-                }
-            }
-        }
-        return uri.lastPathSegment?.substringAfterLast('/') ?: "shared_file"
     }
 }

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer subtle monochrome ring -->
+    <path
+        android:pathData="M54,23 A31,31 0 1,1 53.99,23 Z"
+        android:strokeColor="#33FFFFFF"
+        android:strokeWidth="3.2"
+        android:fillColor="#00000000" />
+    <!-- Inner subtle monochrome ring -->
+    <path
+        android:pathData="M54,33 A21,21 0 1,1 53.99,33 Z"
+        android:strokeColor="#66FFFFFF"
+        android:strokeWidth="3.2"
+        android:fillColor="#00000000" />
+    <!-- Crisp upward transfer arrow -->
+    <path
+        android:pathData="M54,36 L54,62 M44,46 L54,36 L64,46"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <!-- Crisp white dot -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,69 A3.6,3.6 0 1,1 53.99,69 Z" />
+</vector>
