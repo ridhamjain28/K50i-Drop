@@ -3,6 +3,7 @@ const state = {
   hostInfo: null,
   selectedIfaceIdx: 0,
   items: [],
+  filter: 'all',
   ws: null,
   hostPanelOpen: true,
 };
@@ -40,6 +41,7 @@ const els = {
   textForm: document.getElementById('text-form'),
   textInput: document.getElementById('text-input'),
   feedList: document.getElementById('feed-list'),
+  feedFilters: document.getElementById('feed-filters'),
   itemCount: document.getElementById('item-count'),
   toastContainer: document.getElementById('toast-container'),
 };
@@ -210,19 +212,46 @@ function renderPresence(devices) {
   }
 }
 
+function getFileBadge(item) {
+  const mime = (item.mimeType || '').toLowerCase();
+  const name = (item.fileName || '').toLowerCase();
+  if (mime.startsWith('image/')) return 'IMG';
+  if (mime.startsWith('video/')) return 'VID';
+  if (mime.startsWith('audio/')) return 'AUD';
+  if (name.endsWith('.apk')) return 'APK';
+  if (name.endsWith('.pdf')) return 'PDF';
+  if (name.endsWith('.zip') || name.endsWith('.rar') || name.endsWith('.7z')) return 'ZIP';
+  return 'FILE';
+}
+
+function getFilteredItems() {
+  if (state.filter === 'all') return state.items;
+  if (state.filter === 'text') return state.items.filter((i) => i.kind === 'text');
+  if (state.filter === 'media') {
+    return state.items.filter(
+      (i) => i.kind === 'file' && (i.mimeType?.startsWith('image/') || i.mimeType?.startsWith('video/'))
+    );
+  }
+  return state.items.filter((i) => i.kind === 'file');
+}
+
 function renderFeed() {
-  els.itemCount.textContent = `${state.items.length} item${state.items.length === 1 ? '' : 's'}`;
+  const visible = getFilteredItems();
+  els.itemCount.textContent = `${visible.length} item${visible.length === 1 ? '' : 's'}`;
   els.feedList.innerHTML = '';
 
-  if (state.items.length === 0) {
+  if (visible.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
-    empty.textContent = 'Nothing shared yet. Send a file, photo, or link above.';
+    empty.textContent =
+      state.items.length === 0
+        ? 'Nothing shared yet. Send a file, photo, screenshot, or link above.'
+        : 'No items match this filter.';
     els.feedList.appendChild(empty);
     return;
   }
 
-  for (const item of state.items) {
+  for (const item of visible) {
     const card = document.createElement('div');
     card.className = 'feed-item';
 
@@ -291,14 +320,22 @@ function renderFeed() {
       const fileRow = document.createElement('div');
       fileRow.className = 'feed-file-row';
 
+      const leftWrap = document.createElement('div');
+      leftWrap.className = 'feed-file-left';
+
+      const badge = document.createElement('span');
+      badge.className = 'file-badge';
+      badge.textContent = getFileBadge(item);
+
       const nameDiv = document.createElement('div');
       nameDiv.className = 'feed-file-name';
       nameDiv.textContent = item.relativePath || item.fileName;
+      leftWrap.append(badge, nameDiv);
 
       const sizeSpan = document.createElement('span');
-      sizeSpan.className = 'muted-sm';
+      sizeSpan.className = 'muted-sm tabular-nums';
       sizeSpan.textContent = formatBytes(item.size);
-      fileRow.append(nameDiv, sizeSpan);
+      fileRow.append(leftWrap, sizeSpan);
       card.appendChild(fileRow);
 
       const fileUrl = `/api/files/${encodeURIComponent(item.id)}`;
@@ -550,6 +587,25 @@ els.textInput.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
     e.preventDefault();
     els.textForm.requestSubmit();
+  }
+});
+
+els.feedFilters.addEventListener('click', (e) => {
+  const btn = e.target.closest('.filter-chip');
+  if (!btn) return;
+  state.filter = btn.dataset.filter || 'all';
+  els.feedFilters.querySelectorAll('.filter-chip').forEach((el) => {
+    el.classList.toggle('active', el === btn);
+  });
+  renderFeed();
+});
+
+window.addEventListener('paste', (e) => {
+  if (!state.auth?.authenticated) return;
+  const files = Array.from(e.clipboardData?.files || []);
+  if (files.length > 0) {
+    e.preventDefault();
+    uploadFiles(files);
   }
 });
 
