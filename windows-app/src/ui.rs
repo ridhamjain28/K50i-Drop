@@ -3,16 +3,16 @@ use crate::server::{open_folder_in_explorer, open_path_or_url};
 use crate::state::AppState;
 use crate::storage::{generate_token_hex, resolve_safe_inbox_file};
 use crate::system_hud::{
-    apply_window_region_clip, copy_text_to_clipboard, load_island_data, primary_monitor_bounds,
-    primary_work_area, save_island_data, send_media_action, IslandPersistentData, IslandStyle,
-    MediaAction, PomodoroMode, PomodoroState, RegionClipMode, SystemHudMonitor, TodoItem,
-    VolumeHudEvent,
+    apply_window_rect_clip, apply_window_region_clip, copy_text_to_clipboard, load_island_data,
+    primary_monitor_bounds, primary_work_area, save_island_data, send_media_action,
+    IslandPersistentData, IslandStyle, MediaAction, PomodoroMode, PomodoroState, RegionClipMode,
+    SystemHudMonitor, TodoItem, VolumeHudEvent,
 };
 use chrono::{DateTime, Datelike, Duration as ChronoDuration, Local};
 use eframe::egui::{
     self, Align, Color32, ColorImage, CornerRadius, FontId, Frame, Id, Key, Layout, Margin, Pos2,
-    Rect, RichText, ScrollArea, Sense, Stroke, TextEdit, TextureHandle, TextureOptions, Ui, Vec2,
-    ViewportBuilder, ViewportClass, ViewportCommand, ViewportId,
+    Rect, RichText, ScrollArea, Sense, Shape, Stroke, TextEdit, TextureHandle, TextureOptions, Ui,
+    Vec2, ViewportBuilder, ViewportClass, ViewportCommand, ViewportId,
 };
 use qrcode::{EcLevel, QrCode};
 use std::collections::HashMap;
@@ -120,7 +120,7 @@ struct IslandState {
     new_todo_text: String,
     volume_hud: Option<VolumeHudEvent>,
     qr_cache: Option<(String, TextureHandle)>,
-    last_clip: Option<(i32, i32, u8)>,
+    last_clip: Option<(i32, i32, i32, i32, u8)>,
 }
 
 struct SharedUiState {
@@ -802,7 +802,7 @@ impl K50iDesktopApp {
                                 .color(TEXT_PRIMARY),
                         );
                     });
-                if small_btn(ui, "Copy URL").clicked() {
+                if icon_pill_btn(ui, VectorIcon::Copy, "Copy URL", BtnTone::Secondary, true).clicked() {
                     if copy_text_to_clipboard(&active_url).is_ok() {
                         self.shared.notify("Server URL copied", false);
                     }
@@ -901,7 +901,7 @@ impl K50iDesktopApp {
                         Err(e) => self.shared.notify(e, true),
                     }
                 }
-                if primary_small_btn(ui, "Open").clicked() {
+                if icon_pill_btn(ui, VectorIcon::OpenFolder, "Open", BtnTone::Primary, true).clicked() {
                     open_folder_in_explorer(&self.shared.app.inbox_dir());
                 }
             });
@@ -997,10 +997,10 @@ impl K50iDesktopApp {
                         ui.add_space(12.0);
                         ui.horizontal_wrapped(|ui| {
                             let w = ui.available_width();
-                            if w > 320.0 {
-                                ui.add_space((w - 320.0) * 0.5);
+                            if w > 350.0 {
+                                ui.add_space((w - 350.0) * 0.5);
                             }
-                            if primary_btn(ui, "Send Files").clicked() {
+                            if icon_pill_btn(ui, VectorIcon::Upload, "Send Files", BtnTone::Primary, false).clicked() {
                                 let shared = Arc::clone(&self.shared);
                                 std::thread::spawn(move || {
                                     if let Some(files) = rfd::FileDialog::new().pick_files() {
@@ -1008,7 +1008,7 @@ impl K50iDesktopApp {
                                     }
                                 });
                             }
-                            if secondary_btn(ui, "Send Folder").clicked() {
+                            if icon_pill_btn(ui, VectorIcon::OpenFolder, "Send Folder", BtnTone::Secondary, false).clicked() {
                                 let shared = Arc::clone(&self.shared);
                                 std::thread::spawn(move || {
                                     if let Some(folder) = rfd::FileDialog::new().pick_folder() {
@@ -1016,7 +1016,7 @@ impl K50iDesktopApp {
                                     }
                                 });
                             }
-                            if secondary_btn(ui, "Paste Clipboard").clicked() {
+                            if icon_pill_btn(ui, VectorIcon::Clipboard, "Paste Clipboard", BtnTone::Secondary, false).clicked() {
                                 self.trigger_clipboard_paste(true);
                             }
                         });
@@ -1235,7 +1235,7 @@ impl K50iDesktopApp {
                         );
                         ui.add_space(8.0);
                         ui.horizontal_wrapped(|ui| {
-                            if small_btn(ui, "Copy").clicked() {
+                            if icon_pill_btn(ui, VectorIcon::Copy, "Copy", BtnTone::Secondary, true).clicked() {
                                 match copy_text_to_clipboard(text) {
                                     Ok(()) => {
                                         self.shared.hud.push_clipboard_entry(text);
@@ -1244,10 +1244,21 @@ impl K50iDesktopApp {
                                     Err(e) => self.shared.notify(e, true),
                                 }
                             }
-                            if *is_url && primary_small_btn(ui, "Open Link").clicked() {
+                            if *is_url
+                                && icon_pill_btn(
+                                    ui,
+                                    VectorIcon::ExternalLink,
+                                    "Open Link",
+                                    BtnTone::Primary,
+                                    true,
+                                )
+                                .clicked()
+                            {
                                 open_path_or_url(text);
                             }
-                            if small_btn(ui, "Remove").clicked() {
+                            if icon_pill_btn(ui, VectorIcon::Trash, "Remove", BtnTone::Secondary, true)
+                                .clicked()
+                            {
                                 let _ = self.shared.app.delete_item(id, false);
                             }
                         });
@@ -1310,7 +1321,9 @@ impl K50iDesktopApp {
                         ui.add_space(8.0);
                         ui.horizontal_wrapped(|ui| {
                             if let Some(src_path) = disk_path {
-                                if primary_small_btn(ui, "Open").clicked() {
+                                if icon_pill_btn(ui, VectorIcon::ExternalLink, "Open", BtnTone::Primary, true)
+                                    .clicked()
+                                {
                                     open_path_or_url(&src_path.to_string_lossy());
                                 }
                                 if small_btn(ui, "Save As...").clicked() {
@@ -1331,7 +1344,9 @@ impl K50iDesktopApp {
                                         }
                                     });
                                 }
-                                if small_btn(ui, "Copy Path").clicked() {
+                                if icon_pill_btn(ui, VectorIcon::Copy, "Copy Path", BtnTone::Secondary, true)
+                                    .clicked()
+                                {
                                     let p = src_path.to_string_lossy().into_owned();
                                     if copy_text_to_clipboard(&p).is_ok() {
                                         self.shared.notify("File path copied", false);
@@ -1357,7 +1372,15 @@ impl K50iDesktopApp {
                                 if small_btn(ui, "Cancel").clicked() {
                                     self.confirm_delete_id = None;
                                 }
-                            } else if danger_small_btn(ui, "Delete File").clicked() {
+                            } else if icon_pill_btn(
+                                ui,
+                                VectorIcon::Trash,
+                                "Delete File",
+                                BtnTone::Danger,
+                                true,
+                            )
+                            .clicked()
+                            {
                                 self.confirm_delete_id = Some(id.clone());
                             }
                         });
@@ -1723,12 +1746,13 @@ fn render_dynamic_island(ctx: &egui::Context, shared: &Arc<SharedUiState>) {
     }
 
     let anim_t = ctx.animate_bool_with_time(Id::new("island_expand_anim"), want_expanded, 0.18);
+    let ease = 1.0 - (1.0 - anim_t).powi(3);
     let target_window_expanded = want_expanded || anim_t > 0.02;
 
     let ppp = ctx.pixels_per_point();
     {
         let mut isl = shared.island.lock().unwrap();
-        let size = if target_window_expanded {
+        let win_size = if target_window_expanded {
             ISLAND_EXPANDED_SIZE
         } else {
             ISLAND_COLLAPSED_SIZE
@@ -1743,26 +1767,10 @@ fn render_dynamic_island(ctx: &egui::Context, shared: &Arc<SharedUiState>) {
                 IslandStyle::Notch => mon.top,
                 IslandStyle::Pill => mon.top + 10.0,
             };
-            let pos = Pos2::new(mon.left + (mon.width() - size.x) * 0.5, top_y);
-            ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
+            let pos = Pos2::new(mon.left + (mon.width() - win_size.x) * 0.5, top_y);
+            ctx.send_viewport_cmd(ViewportCommand::InnerSize(win_size));
             ctx.send_viewport_cmd(ViewportCommand::OuterPosition(pos));
             isl.last_clip = None;
-        }
-
-        let phys_w = (size.x * ppp).round() as i32;
-        let phys_h = (size.y * ppp).round() as i32;
-        let style_tag = match style {
-            IslandStyle::Notch => 1,
-            IslandStyle::Pill => 2,
-        };
-        if isl.last_clip != Some((phys_w, phys_h, style_tag)) {
-            let r_px = (20.0 * ppp).round() as i32;
-            let mode = match style {
-                IslandStyle::Notch => RegionClipMode::TopNotch(r_px),
-                IslandStyle::Pill => RegionClipMode::AllCorners(r_px),
-            };
-            apply_window_region_clip("K50i Dynamic Island", phys_w, phys_h, mode);
-            isl.last_clip = Some((phys_w, phys_h, style_tag));
         }
     }
 
@@ -1791,7 +1799,43 @@ fn render_dynamic_island(ctx: &egui::Context, shared: &Arc<SharedUiState>) {
     egui::CentralPanel::default()
         .frame(Frame::NONE.fill(Color32::TRANSPARENT))
         .show(ctx, |ui| {
-            let rect = ui.max_rect();
+            let full_rect = ui.max_rect();
+            let (cur_w, cur_h) = if target_window_expanded {
+                (
+                    egui::lerp(ISLAND_COLLAPSED_SIZE.x..=ISLAND_EXPANDED_SIZE.x, ease),
+                    egui::lerp(ISLAND_COLLAPSED_SIZE.y..=ISLAND_EXPANDED_SIZE.y, ease),
+                )
+            } else {
+                (full_rect.width(), full_rect.height())
+            };
+            let rect = Rect::from_min_size(
+                Pos2::new((full_rect.center().x - cur_w * 0.5).max(0.0), full_rect.top()),
+                Vec2::new(cur_w.min(full_rect.width()), cur_h.min(full_rect.height())),
+            );
+
+            // Sync Win32 rounded region to animating rect
+            {
+                let mut isl = shared.island.lock().unwrap();
+                let x1 = (rect.left() * ppp).round() as i32;
+                let y1 = (rect.top() * ppp).round() as i32;
+                let x2 = (rect.right() * ppp).round() as i32;
+                let y2 = (rect.bottom() * ppp).round() as i32;
+                let style_tag = match style {
+                    IslandStyle::Notch => 1,
+                    IslandStyle::Pill => 2,
+                };
+                let clip_key = (x1, y1, x2, y2, style_tag);
+                if isl.last_clip != Some(clip_key) {
+                    let r_px = (20.0 * ppp).round() as i32;
+                    let mode = match style {
+                        IslandStyle::Notch => RegionClipMode::TopNotch(r_px),
+                        IslandStyle::Pill => RegionClipMode::AllCorners(r_px),
+                    };
+                    apply_window_rect_clip("K50i Dynamic Island", x1, y1, x2, y2, mode);
+                    isl.last_clip = Some(clip_key);
+                }
+            }
+
             let border_col = if is_drag_hover {
                 TEXT_PRIMARY
             } else {
@@ -1870,14 +1914,14 @@ fn render_dynamic_island(ctx: &egui::Context, shared: &Arc<SharedUiState>) {
                                     .color(TEXT_SECONDARY),
                             );
                         } else {
-                            if ui
-                                .add(
-                                    egui::Button::new(
-                                        RichText::new("App").size(11.0).color(TEXT_SECONDARY),
-                                    )
-                                    .frame(false),
-                                )
-                                .clicked()
+                            if icon_pill_btn(
+                                ui,
+                                VectorIcon::ExternalLink,
+                                "App",
+                                BtnTone::Subtle,
+                                true,
+                            )
+                            .clicked()
                             {
                                 ctx.send_viewport_cmd_to(
                                     ViewportId::ROOT,
@@ -1907,39 +1951,20 @@ fn render_dynamic_island(ctx: &egui::Context, shared: &Arc<SharedUiState>) {
                             {
                                 isl.pinned_open = !isl.pinned_open;
                             }
-
-                            let style_name = match isl.persistent.style {
-                                IslandStyle::Notch => "Notch",
-                                IslandStyle::Pill => "Pill",
-                            };
-                            if ui
-                                .add(
-                                    egui::Button::new(
-                                        RichText::new(style_name)
-                                            .size(11.0)
-                                            .color(TEXT_SECONDARY),
-                                    )
-                                    .frame(false),
-                                )
-                                .clicked()
-                            {
-                                isl.persistent.style = match isl.persistent.style {
-                                    IslandStyle::Notch => IslandStyle::Pill,
-                                    IslandStyle::Pill => IslandStyle::Notch,
-                                };
-                                shared.save_island(&isl.persistent);
-                            }
                         }
                     });
                 });
             });
 
-            if !target_window_expanded || anim_t < 0.2 {
+            if !target_window_expanded || ease < 0.72 {
                 return;
             }
 
-            // Content area (leaves 50px at bottom for segmented icon dock pill)
-            let dock_h = 42.0;
+            let content_alpha = ((ease - 0.72) / 0.28).clamp(0.0, 1.0);
+            let _ = content_alpha;
+
+            // Content area (leaves 50px at bottom for segmented vector dock pill)
+            let dock_h = 40.0;
             let body_rect = Rect::from_min_max(
                 Pos2::new(rect.left() + 14.0, rect.top() + ISLAND_COLLAPSED_SIZE.y + 4.0),
                 Pos2::new(rect.right() - 14.0, rect.bottom() - dock_h - 14.0),
@@ -1955,11 +1980,11 @@ fn render_dynamic_island(ctx: &egui::Context, shared: &Arc<SharedUiState>) {
                 IslandTab::Notes => render_island_notes_view(ui, shared),
             });
 
-            // Bottom Segmented Icon Dock Pill
-            let dock_w = 456.0;
+            // Bottom Segmented Vector Icon Dock Pill (icon-only inactive, [icon + label] active + style toggle)
+            let dock_w = 376.0_f32.min(rect.width() - 24.0);
             let dock_rect = Rect::from_min_size(
                 Pos2::new(rect.center().x - dock_w * 0.5, rect.bottom() - dock_h - 8.0),
-                Vec2::new(dock_w, dock_h - 4.0),
+                Vec2::new(dock_w, dock_h - 2.0),
             );
             ui.painter().rect_filled(dock_rect, CornerRadius::same(19), BG_CARD);
             ui.painter().rect_stroke(
@@ -1970,34 +1995,56 @@ fn render_dynamic_island(ctx: &egui::Context, shared: &Arc<SharedUiState>) {
             );
 
             ui.allocate_new_ui(
-                egui::UiBuilder::new().max_rect(dock_rect.shrink2(Vec2::new(6.0, 4.0))),
+                egui::UiBuilder::new().max_rect(dock_rect.shrink2(Vec2::new(8.0, 5.0))),
                 |ui| {
-                    let mut isl = shared.island.lock().unwrap();
-                    ui.columns(6, |cols| {
+                    ui.horizontal_centered(|ui| {
+                        ui.spacing_mut().item_spacing.x = 5.0;
+                        let mut isl = shared.island.lock().unwrap();
                         let tabs = [
-                            (IslandTab::Home, "Home"),
-                            (IslandTab::Phone, "Phone"),
-                            (IslandTab::Stats, "Stats"),
-                            (IslandTab::Clipboard, "Clipboard"),
-                            (IslandTab::Timer, "Timer"),
-                            (IslandTab::Notes, "Notes"),
+                            (IslandTab::Home, VectorIcon::Home, "Home"),
+                            (IslandTab::Phone, VectorIcon::Phone, "Phone"),
+                            (IslandTab::Stats, VectorIcon::Stats, "Stats"),
+                            (IslandTab::Clipboard, VectorIcon::Clipboard, "Clipboard"),
+                            (IslandTab::Timer, VectorIcon::Timer, "Timer"),
+                            (IslandTab::Notes, VectorIcon::Notes, "Notes"),
                         ];
-                        for (idx, (tab, label)) in tabs.into_iter().enumerate() {
+                        for (tab, icon, label) in tabs {
                             let active = isl.active_tab == tab;
-                            let btn = egui::Button::new(
-                                RichText::new(label)
-                                    .size(11.0)
-                                    .strong()
-                                    .color(if active { CTA_FG } else { TEXT_MUTED }),
-                            )
-                            .fill(if active { CTA_BG } else { Color32::TRANSPARENT })
-                            .stroke(Stroke::NONE)
-                            .corner_radius(CornerRadius::same(14))
-                            .min_size(Vec2::new(cols[idx].available_width(), 28.0));
-                            if cols[idx].add(btn).clicked() {
+                            let resp = if active {
+                                dock_active_pill(ui, icon, label)
+                            } else {
+                                dock_icon_btn(ui, icon, label)
+                            };
+                            if resp.clicked() {
                                 isl.active_tab = tab;
                                 isl.pinned_open = true;
                             }
+                        }
+
+                        // Subtle divider + Notch/Pill style toggle icon
+                        let (div_rect, _) = ui.allocate_exact_size(Vec2::new(4.0, 18.0), Sense::hover());
+                        ui.painter().line_segment(
+                            [
+                                Pos2::new(div_rect.center().x, div_rect.top() + 2.0),
+                                Pos2::new(div_rect.center().x, div_rect.bottom() - 2.0),
+                            ],
+                            Stroke::new(1.0_f32, BORDER_SUBTLE),
+                        );
+
+                        let style_icon = match isl.persistent.style {
+                            IslandStyle::Notch => VectorIcon::StyleNotch,
+                            IslandStyle::Pill => VectorIcon::StylePill,
+                        };
+                        let style_tip = match isl.persistent.style {
+                            IslandStyle::Notch => "Style: Top Notch (click for Floating Pill)",
+                            IslandStyle::Pill => "Style: Floating Pill (click for Top Notch)",
+                        };
+                        if dock_icon_btn(ui, style_icon, style_tip).clicked() {
+                            isl.persistent.style = match isl.persistent.style {
+                                IslandStyle::Notch => IslandStyle::Pill,
+                                IslandStyle::Pill => IslandStyle::Notch,
+                            };
+                            shared.save_island(&isl.persistent);
                         }
                     });
                 },
@@ -2013,10 +2060,15 @@ fn render_island_home_view(
     let now = Local::now();
     let time_big = now.format("%H:%M").to_string();
     let date_sub = now.format("%a, %b %d").to_string();
+    let day_hdr = format!(
+        "{} / {:02}",
+        now.format("%a").to_string().to_ascii_uppercase(),
+        now.day()
+    );
     let today_day = now.day();
 
     ui.columns(3, |cols| {
-        // Left: Media & Audio Track Card
+        // Left: Media Card with Artwork/Icon Frame + Vector Prev/Play-Pause/Next
         Frame::new()
             .fill(BG_CARD)
             .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
@@ -2024,51 +2076,76 @@ fn render_island_home_view(
             .inner_margin(Margin::same(12))
             .show(&mut cols[0], |ui| {
                 ui.set_min_height(216.0);
-                ui.label(
-                    RichText::new("Media & Audio")
-                        .size(11.5)
-                        .strong()
-                        .color(TEXT_MUTED),
-                );
-                ui.add_space(10.0);
-                ui.label(
-                    RichText::new("Now Playing")
-                        .size(13.5)
-                        .strong()
-                        .color(TEXT_PRIMARY),
-                );
-                ui.label(
-                    RichText::new("Scroll notch to adjust volume")
-                        .size(11.0)
-                        .color(TEXT_MUTED),
-                );
-                ui.add_space(18.0);
                 ui.horizontal(|ui| {
-                    if small_btn(ui, "Prev").clicked() {
+                    let (art_rect, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
+                    ui.painter()
+                        .rect_filled(art_rect, CornerRadius::same(9), BG_ELEVATED);
+                    ui.painter().rect_stroke(
+                        art_rect,
+                        CornerRadius::same(9),
+                        Stroke::new(1.0_f32, BORDER_SUBTLE),
+                        egui::StrokeKind::Inside,
+                    );
+                    draw_vector_icon(ui.painter(), art_rect.center(), 16.0, VectorIcon::Music, TEXT_PRIMARY);
+
+                    ui.vertical(|ui| {
+                        ui.label(
+                            RichText::new("Now Playing")
+                                .size(13.0)
+                                .strong()
+                                .color(TEXT_PRIMARY),
+                        );
+                        ui.label(
+                            RichText::new("Scroll notch for vol")
+                                .size(10.5)
+                                .color(TEXT_MUTED),
+                        );
+                    });
+                });
+
+                ui.add_space(20.0);
+                ui.horizontal(|ui| {
+                    if icon_only_btn(ui, VectorIcon::MediaPrev, "Previous Track", BtnTone::Secondary)
+                        .clicked()
+                    {
                         send_media_action(MediaAction::PrevTrack);
                     }
-                    if primary_small_btn(ui, "Play").clicked() {
+                    if icon_only_btn(
+                        ui,
+                        VectorIcon::MediaPlayPause,
+                        "Play / Pause",
+                        BtnTone::Primary,
+                    )
+                    .clicked()
+                    {
                         send_media_action(MediaAction::PlayPause);
                     }
-                    if small_btn(ui, "Next").clicked() {
+                    if icon_only_btn(ui, VectorIcon::MediaNext, "Next Track", BtnTone::Secondary)
+                        .clicked()
+                    {
                         send_media_action(MediaAction::NextTrack);
                     }
                 });
-                ui.add_space(10.0);
+
+                ui.add_space(12.0);
                 ui.horizontal(|ui| {
-                    if small_btn(ui, "Vol -").clicked() {
+                    if icon_only_btn(ui, VectorIcon::VolDown, "Volume Down", BtnTone::Secondary)
+                        .clicked()
+                    {
                         send_media_action(MediaAction::VolumeDown);
                     }
-                    if small_btn(ui, "Mute").clicked() {
+                    if icon_only_btn(ui, VectorIcon::VolMute, "Mute", BtnTone::Secondary).clicked() {
                         send_media_action(MediaAction::VolumeMute);
                     }
-                    if small_btn(ui, "Vol +").clicked() {
+                    if icon_only_btn(ui, VectorIcon::VolUp, "Volume Up", BtnTone::Secondary)
+                        .clicked()
+                    {
                         send_media_action(MediaAction::VolumeUp);
                     }
                 });
             });
 
-        // Center: Big Centered Clock + Date + Active Status
+        // Center: Large Clock + Date + Quick-Launch Icon Row
         Frame::new()
             .fill(BG_PANEL)
             .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
@@ -2077,20 +2154,74 @@ fn render_island_home_view(
             .show(&mut cols[1], |ui| {
                 ui.set_min_height(216.0);
                 ui.vertical_centered(|ui| {
-                    ui.add_space(28.0);
+                    ui.add_space(14.0);
                     ui.label(
                         RichText::new(&time_big)
-                            .size(44.0)
+                            .size(42.0)
                             .strong()
                             .color(TEXT_PRIMARY),
                     );
-                    ui.add_space(2.0);
-                    ui.label(
-                        RichText::new(&date_sub)
-                            .size(13.0)
-                            .color(TEXT_MUTED),
-                    );
-                    ui.add_space(18.0);
+                    ui.label(RichText::new(&date_sub).size(12.5).color(TEXT_MUTED));
+                    ui.add_space(14.0);
+
+                    // Quick-launch vector icon row: Open Inbox | Paste Clipboard | Pair Phone
+                    ui.horizontal(|ui| {
+                        let w = ui.available_width();
+                        if w > 116.0 {
+                            ui.add_space((w - 116.0) * 0.5);
+                        }
+                        if icon_only_btn(
+                            ui,
+                            VectorIcon::OpenFolder,
+                            "Open Inbox Folder",
+                            BtnTone::Secondary,
+                        )
+                        .clicked()
+                        {
+                            open_folder_in_explorer(&shared.app.inbox_dir());
+                        }
+                        if icon_only_btn(
+                            ui,
+                            VectorIcon::Clipboard,
+                            "Paste Clipboard to K50i",
+                            BtnTone::Secondary,
+                        )
+                        .clicked()
+                        {
+                            let s = Arc::clone(shared);
+                            std::thread::spawn(move || {
+                                if let Ok(mut cb) = arboard::Clipboard::new() {
+                                    if let Ok(img) = cb.get_image() {
+                                        let _ = s.app.ingest_clipboard_image(
+                                            img.bytes.as_ref(),
+                                            img.width,
+                                            img.height,
+                                            "Windows PC",
+                                        );
+                                        s.notify("Sent screenshot to K50i", false);
+                                    } else if let Ok(txt) = cb.get_text() {
+                                        if s.app.add_text_item(&txt, "Windows PC").is_ok() {
+                                            s.notify("Sent clipboard text to K50i", false);
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                        if icon_only_btn(
+                            ui,
+                            VectorIcon::Phone,
+                            "Pair & Drop to Phone",
+                            BtnTone::Secondary,
+                        )
+                        .clicked()
+                        {
+                            let mut isl = shared.island.lock().unwrap();
+                            isl.active_tab = IslandTab::Phone;
+                            isl.pinned_open = true;
+                        }
+                    });
+
+                    ui.add_space(14.0);
 
                     if let Some(prog) = active_upload {
                         let pct = if prog.total_bytes > 0 {
@@ -2125,8 +2256,8 @@ fn render_island_home_view(
                                 });
                         } else {
                             ui.label(
-                                RichText::new("Hover or drop files anytime")
-                                    .size(11.0)
+                                RichText::new("Drop files on notch anytime")
+                                    .size(10.5)
                                     .color(TEXT_MUTED),
                             );
                         }
@@ -2134,7 +2265,7 @@ fn render_island_home_view(
                 });
             });
 
-        // Right: Mini Calendar Strip
+        // Right: Calendar Card (`DAY / DD` + 7-day strip with crisp white circle highlight)
         Frame::new()
             .fill(BG_CARD)
             .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
@@ -2142,15 +2273,23 @@ fn render_island_home_view(
             .inner_margin(Margin::same(12))
             .show(&mut cols[2], |ui| {
                 ui.set_min_height(216.0);
-                ui.label(
-                    RichText::new(now.format("%B %Y").to_string())
-                        .size(12.0)
-                        .strong()
-                        .color(TEXT_PRIMARY),
-                );
-                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(&day_hdr)
+                            .size(12.5)
+                            .strong()
+                            .color(TEXT_PRIMARY),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(
+                            RichText::new(now.format("%b %Y").to_string())
+                                .size(10.5)
+                                .color(TEXT_MUTED),
+                        );
+                    });
+                });
+                ui.add_space(16.0);
 
-                // 7-day strip centered around today
                 let start = now - ChronoDuration::days(3);
                 ui.scope(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
@@ -2162,32 +2301,25 @@ fn render_island_home_view(
                             let short_w: String = weekday.chars().take(1).collect();
                             day_cols[i].vertical_centered(|ui| {
                                 ui.label(RichText::new(short_w).size(9.5).color(TEXT_MUTED));
-                                ui.add_space(4.0);
-                                Frame::new()
-                                    .fill(if is_today { CTA_BG } else { Color32::TRANSPARENT })
-                                    .corner_radius(CornerRadius::same(8))
-                                    .inner_margin(Margin::symmetric(2, 2))
-                                    .show(ui, |ui| {
-                                        ui.add(
-                                            egui::Label::new(
-                                                RichText::new(format!("{}", d.day()))
-                                                    .size(10.5)
-                                                    .strong()
-                                                    .color(if is_today {
-                                                        CTA_FG
-                                                    } else {
-                                                        TEXT_SECONDARY
-                                                    }),
-                                            )
-                                            .wrap_mode(egui::TextWrapMode::Extend),
-                                        );
-                                    });
+                                ui.add_space(6.0);
+                                let (c_rect, _) =
+                                    ui.allocate_exact_size(Vec2::splat(21.0), Sense::hover());
+                                if is_today {
+                                    ui.painter().circle_filled(c_rect.center(), 10.5, CTA_BG);
+                                }
+                                ui.painter().text(
+                                    c_rect.center(),
+                                    egui::Align2::CENTER_CENTER,
+                                    format!("{}", d.day()),
+                                    FontId::proportional(10.5),
+                                    if is_today { CTA_FG } else { TEXT_SECONDARY },
+                                );
                             });
                         }
                     });
                 });
 
-                ui.add_space(18.0);
+                ui.add_space(22.0);
                 let recent_count = shared.app.history.read().map(|h| h.len()).unwrap_or(0);
                 ui.label(
                     RichText::new(format!("{} shared items in feed", recent_count))
@@ -2250,7 +2382,7 @@ fn render_island_phone_view(
                                 .corner_radius(CornerRadius::same(10))
                                 .inner_margin(Margin::same(6))
                                 .show(ui, |ui| {
-                                    ui.image((tex.id(), Vec2::splat(112.0)));
+                                    ui.image((tex.id(), Vec2::splat(110.0)));
                                 });
                         }
                         ui.add_space(6.0);
@@ -2288,8 +2420,8 @@ fn render_island_phone_view(
 
                     ui.horizontal(|ui| {
                         let w = ui.available_width();
-                        if w > 170.0 {
-                            ui.add_space((w - 170.0) * 0.5);
+                        if w > 186.0 {
+                            ui.add_space((w - 186.0) * 0.5);
                         }
                         let mut isl = shared.island.lock().unwrap();
                         let label = if isl.show_qr_code {
@@ -2297,11 +2429,15 @@ fn render_island_phone_view(
                         } else {
                             "Show code"
                         };
-                        if secondary_btn(ui, label).clicked() {
+                        if icon_pill_btn(ui, VectorIcon::QrCode, label, BtnTone::Secondary, true)
+                            .clicked()
+                        {
                             isl.show_qr_code = !isl.show_qr_code;
                             isl.pinned_open = true;
                         }
-                        if small_btn(ui, "Copy").clicked() {
+                        if icon_pill_btn(ui, VectorIcon::Copy, "Copy", BtnTone::Secondary, true)
+                            .clicked()
+                        {
                             let _ = copy_text_to_clipboard(&display_url);
                             shared.notify("URL copied", false);
                         }
@@ -2326,21 +2462,14 @@ fn render_island_phone_view(
                 ui.vertical_centered(|ui| {
                     ui.label(
                         RichText::new("Drop files on the notch or pick below")
-                            .size(12.5)
+                            .size(12.0)
                             .strong()
                             .color(TEXT_PRIMARY),
                     );
                     ui.add_space(6.0);
-                    let add_btn = egui::Button::new(
-                        RichText::new("+ Add files")
-                            .size(12.0)
-                            .strong()
-                            .color(CTA_FG),
-                    )
-                    .fill(CTA_BG)
-                    .corner_radius(CornerRadius::same(16))
-                    .min_size(Vec2::new(108.0, 28.0));
-                    if ui.add(add_btn).clicked() {
+                    if icon_pill_btn(ui, VectorIcon::Upload, "+ Add files", BtnTone::Primary, true)
+                        .clicked()
+                    {
                         let s = Arc::clone(shared);
                         std::thread::spawn(move || {
                             if let Some(files) = rfd::FileDialog::new().pick_files() {
@@ -2364,43 +2493,75 @@ fn render_island_phone_view(
                     .max_height(132.0)
                     .show(ui, |ui| {
                         for item in &items {
-                            ui.horizontal(|ui| {
-                                match item {
-                                    DropItem::Text { text, is_url, .. } => {
-                                        ui.label(
-                                            RichText::new(truncate_str(text, 24))
-                                                .size(11.0)
-                                                .color(TEXT_SECONDARY),
-                                        );
-                                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                            if *is_url && small_btn(ui, "Open").clicked() {
-                                                open_path_or_url(text);
-                                            }
-                                            if small_btn(ui, "Copy").clicked() {
-                                                let _ = copy_text_to_clipboard(text);
-                                            }
-                                        });
-                                    }
-                                    DropItem::File {
-                                        file_name,
-                                        relative_path,
-                                        ..
-                                    } => {
-                                        ui.label(
-                                            RichText::new(truncate_str(file_name, 22))
-                                                .size(11.0)
-                                                .color(TEXT_SECONDARY),
-                                        );
-                                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                            if let Some(p) =
-                                                resolve_safe_inbox_file(&inbox, relative_path)
+                            ui.horizontal(|ui| match item {
+                                DropItem::Text { text, is_url, .. } => {
+                                    ui.label(
+                                        RichText::new(truncate_str(text, 22))
+                                            .size(11.0)
+                                            .color(TEXT_SECONDARY),
+                                    );
+                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        if *is_url
+                                            && icon_only_btn(
+                                                ui,
+                                                VectorIcon::ExternalLink,
+                                                "Open Link",
+                                                BtnTone::Subtle,
+                                            )
+                                            .clicked()
+                                        {
+                                            open_path_or_url(text);
+                                        }
+                                        if icon_only_btn(
+                                            ui,
+                                            VectorIcon::Copy,
+                                            "Copy Text",
+                                            BtnTone::Subtle,
+                                        )
+                                        .clicked()
+                                        {
+                                            let _ = copy_text_to_clipboard(text);
+                                            shared.notify("Copied text", false);
+                                        }
+                                    });
+                                }
+                                DropItem::File {
+                                    file_name,
+                                    relative_path,
+                                    ..
+                                } => {
+                                    ui.label(
+                                        RichText::new(truncate_str(file_name, 20))
+                                            .size(11.0)
+                                            .color(TEXT_SECONDARY),
+                                    );
+                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        if let Some(p) =
+                                            resolve_safe_inbox_file(&inbox, relative_path)
+                                        {
+                                            if icon_only_btn(
+                                                ui,
+                                                VectorIcon::ExternalLink,
+                                                "Open File",
+                                                BtnTone::Subtle,
+                                            )
+                                            .clicked()
                                             {
-                                                if small_btn(ui, "Open").clicked() {
-                                                    open_path_or_url(&p.to_string_lossy());
-                                                }
+                                                open_path_or_url(&p.to_string_lossy());
                                             }
-                                        });
-                                    }
+                                            if icon_only_btn(
+                                                ui,
+                                                VectorIcon::Copy,
+                                                "Copy Path",
+                                                BtnTone::Subtle,
+                                            )
+                                            .clicked()
+                                            {
+                                                let _ = copy_text_to_clipboard(&p.to_string_lossy());
+                                                shared.notify("Copied path", false);
+                                            }
+                                        }
+                                    });
                                 }
                             });
                             ui.add_space(3.0);
@@ -2498,12 +2659,28 @@ fn render_island_clipboard_view(ui: &mut Ui, shared: &Arc<SharedUiState>) {
                                 );
                             });
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if primary_small_btn(ui, "Send to K50i").clicked() {
+                                if icon_pill_btn(
+                                    ui,
+                                    VectorIcon::Upload,
+                                    "Send to K50i",
+                                    BtnTone::Primary,
+                                    true,
+                                )
+                                .clicked()
+                                {
                                     if shared.app.add_text_item(&entry.text, "Windows PC").is_ok() {
                                         shared.notify("Clipboard sent to K50i", false);
                                     }
                                 }
-                                if small_btn(ui, "Copy").clicked() {
+                                if icon_pill_btn(
+                                    ui,
+                                    VectorIcon::Copy,
+                                    "Copy",
+                                    BtnTone::Secondary,
+                                    true,
+                                )
+                                .clicked()
+                                {
                                     let _ = copy_text_to_clipboard(&entry.text);
                                     shared.notify("Copied back to clipboard", false);
                                 }
@@ -2953,6 +3130,489 @@ fn format_short_time(iso: &str) -> String {
         return dt.with_timezone(&Local).format("%H:%M").to_string();
     }
     iso.get(11..16).unwrap_or("").to_string()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum VectorIcon {
+    Home,
+    Phone,
+    Stats,
+    Clipboard,
+    Timer,
+    Notes,
+    StyleNotch,
+    StylePill,
+    Music,
+    MediaPrev,
+    MediaPlayPause,
+    MediaNext,
+    VolDown,
+    VolMute,
+    VolUp,
+    Upload,
+    Copy,
+    OpenFolder,
+    ExternalLink,
+    Trash,
+    QrCode,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BtnTone {
+    Primary,
+    Secondary,
+    Subtle,
+    Danger,
+}
+
+fn tone_colors(tone: BtnTone) -> (Color32, Color32, Stroke) {
+    match tone {
+        BtnTone::Primary => (CTA_BG, CTA_FG, Stroke::NONE),
+        BtnTone::Secondary => (BG_ELEVATED, TEXT_PRIMARY, Stroke::new(1.0_f32, BORDER_SUBTLE)),
+        BtnTone::Subtle => (BG_CARD, TEXT_SECONDARY, Stroke::new(1.0_f32, BORDER_SUBTLE)),
+        BtnTone::Danger => (DANGER_BG, DANGER_FG, Stroke::new(1.0_f32, DANGER_BORDER)),
+    }
+}
+
+fn icon_pill_btn(
+    ui: &mut Ui,
+    icon: VectorIcon,
+    label: &str,
+    tone: BtnTone,
+    compact: bool,
+) -> egui::Response {
+    let (fill, fg, stroke) = tone_colors(tone);
+    let font_size = if compact { 11.5 } else { 12.5 };
+    let icon_sz = if compact { 12.5 } else { 14.0 };
+    let height = if compact { 25.0 } else { 31.0 };
+    let pad_x = if compact { 9.0 } else { 11.0 };
+
+    let galley = ui.painter().layout_no_wrap(
+        label.to_string(),
+        FontId::proportional(font_size),
+        fg,
+    );
+    let desired = Vec2::new(pad_x * 2.0 + icon_sz + 6.0 + galley.size().x, height);
+    let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
+    let bg = if resp.hovered() && tone != BtnTone::Primary {
+        Color32::from_rgb(38, 38, 42)
+    } else {
+        fill
+    };
+    let rounding = CornerRadius::same(if compact { 7 } else { 9 });
+    ui.painter().rect_filled(rect, rounding, bg);
+    if stroke != Stroke::NONE {
+        ui.painter()
+            .rect_stroke(rect, rounding, stroke, egui::StrokeKind::Inside);
+    }
+
+    let icon_center = Pos2::new(rect.left() + pad_x + icon_sz * 0.5, rect.center().y);
+    draw_vector_icon(ui.painter(), icon_center, icon_sz, icon, fg);
+
+    let text_pos = Pos2::new(
+        rect.left() + pad_x + icon_sz + 6.0,
+        rect.center().y - galley.size().y * 0.5,
+    );
+    ui.painter().galley(text_pos, galley, fg);
+    resp
+}
+
+fn icon_only_btn(
+    ui: &mut Ui,
+    icon: VectorIcon,
+    tooltip: &str,
+    tone: BtnTone,
+) -> egui::Response {
+    let (fill, fg, stroke) = tone_colors(tone);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(30.0, 26.0), Sense::click());
+    let bg = if resp.hovered() && tone != BtnTone::Primary {
+        Color32::from_rgb(38, 38, 42)
+    } else {
+        fill
+    };
+    let rounding = CornerRadius::same(8);
+    ui.painter().rect_filled(rect, rounding, bg);
+    if stroke != Stroke::NONE {
+        ui.painter()
+            .rect_stroke(rect, rounding, stroke, egui::StrokeKind::Inside);
+    }
+    draw_vector_icon(ui.painter(), rect.center(), 13.0, icon, fg);
+    resp.on_hover_text(tooltip)
+}
+
+fn dock_active_pill(ui: &mut Ui, icon: VectorIcon, label: &str) -> egui::Response {
+    let font_size = 11.0;
+    let icon_sz = 12.5;
+    let pad_x = 10.0;
+    let galley = ui.painter().layout_no_wrap(
+        label.to_string(),
+        FontId::proportional(font_size),
+        CTA_FG,
+    );
+    let desired = Vec2::new((pad_x * 2.0 + icon_sz + 5.0 + galley.size().x).max(76.0), 26.0);
+    let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
+    ui.painter().rect_filled(rect, CornerRadius::same(13), CTA_BG);
+    let icon_center = Pos2::new(rect.left() + pad_x + icon_sz * 0.5, rect.center().y);
+    draw_vector_icon(ui.painter(), icon_center, icon_sz, icon, CTA_FG);
+    let text_pos = Pos2::new(
+        rect.left() + pad_x + icon_sz + 5.0,
+        rect.center().y - galley.size().y * 0.5,
+    );
+    ui.painter().galley(text_pos, galley, CTA_FG);
+    resp
+}
+
+fn dock_icon_btn(ui: &mut Ui, icon: VectorIcon, tooltip: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(34.0, 26.0), Sense::click());
+    if resp.hovered() {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(13), BG_ELEVATED);
+    }
+    let col = if resp.hovered() {
+        TEXT_PRIMARY
+    } else {
+        TEXT_MUTED
+    };
+    draw_vector_icon(ui.painter(), rect.center(), 13.5, icon, col);
+    resp.on_hover_text(tooltip)
+}
+
+fn draw_vector_icon(
+    painter: &egui::Painter,
+    c: Pos2,
+    size: f32,
+    icon: VectorIcon,
+    color: Color32,
+) {
+    let r = size * 0.5;
+    let s = Stroke::new(1.4_f32, color);
+    match icon {
+        VectorIcon::Home => {
+            // House roof + base + door
+            let peak = Pos2::new(c.x, c.y - r * 0.85);
+            let left_eave = Pos2::new(c.x - r * 0.9, c.y - r * 0.05);
+            let right_eave = Pos2::new(c.x + r * 0.9, c.y - r * 0.05);
+            painter.line_segment([left_eave, peak], s);
+            painter.line_segment([peak, right_eave], s);
+            let body = Rect::from_min_max(
+                Pos2::new(c.x - r * 0.65, c.y - r * 0.15),
+                Pos2::new(c.x + r * 0.65, c.y + r * 0.82),
+            );
+            painter.line_segment([body.left_top(), body.left_bottom()], s);
+            painter.line_segment([body.left_bottom(), body.right_bottom()], s);
+            painter.line_segment([body.right_bottom(), body.right_top()], s);
+            painter.line_segment(
+                [Pos2::new(c.x, c.y + r * 0.25), Pos2::new(c.x, c.y + r * 0.82)],
+                s,
+            );
+        }
+        VectorIcon::Phone => {
+            let body = Rect::from_center_size(c, Vec2::new(r * 1.15, r * 1.75));
+            painter.rect_stroke(body, CornerRadius::same(2), s, egui::StrokeKind::Inside);
+            painter.line_segment(
+                [
+                    Pos2::new(c.x - r * 0.25, body.bottom() - 2.2),
+                    Pos2::new(c.x + r * 0.25, body.bottom() - 2.2),
+                ],
+                s,
+            );
+        }
+        VectorIcon::Stats => {
+            // Activity pulse waveform
+            let pts = [
+                Pos2::new(c.x - r * 0.95, c.y + r * 0.1),
+                Pos2::new(c.x - r * 0.45, c.y + r * 0.1),
+                Pos2::new(c.x - r * 0.15, c.y - r * 0.72),
+                Pos2::new(c.x + r * 0.22, c.y + r * 0.72),
+                Pos2::new(c.x + r * 0.5, c.y - r * 0.15),
+                Pos2::new(c.x + r * 0.95, c.y - r * 0.15),
+            ];
+            for pair in pts.windows(2) {
+                painter.line_segment([pair[0], pair[1]], s);
+            }
+        }
+        VectorIcon::Clipboard => {
+            let board = Rect::from_min_max(
+                Pos2::new(c.x - r * 0.68, c.y - r * 0.62),
+                Pos2::new(c.x + r * 0.68, c.y + r * 0.88),
+            );
+            painter.rect_stroke(board, CornerRadius::same(2), s, egui::StrokeKind::Inside);
+            let clip = Rect::from_center_size(
+                Pos2::new(c.x, board.top()),
+                Vec2::new(r * 0.65, r * 0.36),
+            );
+            painter.rect_filled(clip, CornerRadius::same(1), color);
+        }
+        VectorIcon::Timer => {
+            let center = Pos2::new(c.x, c.y + r * 0.1);
+            painter.circle_stroke(center, r * 0.72, s);
+            painter.line_segment(
+                [Pos2::new(c.x - r * 0.28, c.y - r * 0.86), Pos2::new(c.x + r * 0.28, c.y - r * 0.86)],
+                s,
+            );
+            painter.line_segment(
+                [center, Pos2::new(center.x, center.y - r * 0.42)],
+                s,
+            );
+            painter.line_segment(
+                [center, Pos2::new(center.x + r * 0.34, center.y + r * 0.18)],
+                s,
+            );
+        }
+        VectorIcon::Notes => {
+            let doc = Rect::from_center_size(c, Vec2::new(r * 1.35, r * 1.65));
+            painter.rect_stroke(doc, CornerRadius::same(2), s, egui::StrokeKind::Inside);
+            painter.line_segment(
+                [
+                    Pos2::new(doc.left() + 2.5, c.y - r * 0.25),
+                    Pos2::new(doc.right() - 2.5, c.y - r * 0.25),
+                ],
+                s,
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(doc.left() + 2.5, c.y + r * 0.22),
+                    Pos2::new(doc.right() - 4.0, c.y + r * 0.22),
+                ],
+                s,
+            );
+        }
+        VectorIcon::StyleNotch => {
+            let box_r = Rect::from_center_size(c, Vec2::new(r * 1.7, r * 1.15));
+            painter.rect_stroke(
+                box_r,
+                CornerRadius {
+                    nw: 0,
+                    ne: 0,
+                    sw: 4,
+                    se: 4,
+                },
+                s,
+                egui::StrokeKind::Inside,
+            );
+        }
+        VectorIcon::StylePill => {
+            let box_r = Rect::from_center_size(c, Vec2::new(r * 1.7, r * 1.05));
+            painter.rect_stroke(box_r, CornerRadius::same(5), s, egui::StrokeKind::Inside);
+        }
+        VectorIcon::Music => {
+            let stem_x1 = c.x - r * 0.22;
+            let stem_x2 = c.x + r * 0.52;
+            painter.line_segment(
+                [Pos2::new(stem_x1, c.y - r * 0.65), Pos2::new(stem_x2, c.y - r * 0.82)],
+                Stroke::new(2.0_f32, color),
+            );
+            painter.line_segment(
+                [Pos2::new(stem_x1, c.y - r * 0.65), Pos2::new(stem_x1, c.y + r * 0.45)],
+                s,
+            );
+            painter.line_segment(
+                [Pos2::new(stem_x2, c.y - r * 0.82), Pos2::new(stem_x2, c.y + r * 0.30)],
+                s,
+            );
+            painter.circle_filled(Pos2::new(stem_x1 - r * 0.22, c.y + r * 0.48), r * 0.26, color);
+            painter.circle_filled(Pos2::new(stem_x2 - r * 0.22, c.y + r * 0.32), r * 0.26, color);
+        }
+        VectorIcon::MediaPrev => {
+            painter.line_segment(
+                [Pos2::new(c.x - r * 0.65, c.y - r * 0.6), Pos2::new(c.x - r * 0.65, c.y + r * 0.6)],
+                Stroke::new(1.8_f32, color),
+            );
+            painter.add(Shape::convex_polygon(
+                vec![
+                    Pos2::new(c.x - r * 0.42, c.y),
+                    Pos2::new(c.x + r * 0.62, c.y - r * 0.6),
+                    Pos2::new(c.x + r * 0.62, c.y + r * 0.6),
+                ],
+                color,
+                Stroke::NONE,
+            ));
+        }
+        VectorIcon::MediaPlayPause => {
+            painter.add(Shape::convex_polygon(
+                vec![
+                    Pos2::new(c.x - r * 0.72, c.y - r * 0.58),
+                    Pos2::new(c.x - r * 0.72, c.y + r * 0.58),
+                    Pos2::new(c.x + r * 0.08, c.y),
+                ],
+                color,
+                Stroke::NONE,
+            ));
+            painter.line_segment(
+                [Pos2::new(c.x + r * 0.34, c.y - r * 0.52), Pos2::new(c.x + r * 0.34, c.y + r * 0.52)],
+                Stroke::new(1.8_f32, color),
+            );
+            painter.line_segment(
+                [Pos2::new(c.x + r * 0.70, c.y - r * 0.52), Pos2::new(c.x + r * 0.70, c.y + r * 0.52)],
+                Stroke::new(1.8_f32, color),
+            );
+        }
+        VectorIcon::MediaNext => {
+            painter.add(Shape::convex_polygon(
+                vec![
+                    Pos2::new(c.x - r * 0.62, c.y - r * 0.6),
+                    Pos2::new(c.x - r * 0.62, c.y + r * 0.6),
+                    Pos2::new(c.x + r * 0.42, c.y),
+                ],
+                color,
+                Stroke::NONE,
+            ));
+            painter.line_segment(
+                [Pos2::new(c.x + r * 0.65, c.y - r * 0.6), Pos2::new(c.x + r * 0.65, c.y + r * 0.6)],
+                Stroke::new(1.8_f32, color),
+            );
+        }
+        VectorIcon::VolDown | VectorIcon::VolUp | VectorIcon::VolMute => {
+            painter.add(Shape::convex_polygon(
+                vec![
+                    Pos2::new(c.x - r * 0.85, c.y - r * 0.28),
+                    Pos2::new(c.x - r * 0.45, c.y - r * 0.28),
+                    Pos2::new(c.x - r * 0.05, c.y - r * 0.68),
+                    Pos2::new(c.x - r * 0.05, c.y + r * 0.68),
+                    Pos2::new(c.x - r * 0.45, c.y + r * 0.28),
+                    Pos2::new(c.x - r * 0.85, c.y + r * 0.28),
+                ],
+                color,
+                Stroke::NONE,
+            ));
+            match icon {
+                VectorIcon::VolDown => {
+                    painter.line_segment(
+                        [Pos2::new(c.x + r * 0.28, c.y), Pos2::new(c.x + r * 0.78, c.y)],
+                        s,
+                    );
+                }
+                VectorIcon::VolUp => {
+                    painter.line_segment(
+                        [Pos2::new(c.x + r * 0.25, c.y), Pos2::new(c.x + r * 0.82, c.y)],
+                        s,
+                    );
+                    painter.line_segment(
+                        [Pos2::new(c.x + r * 0.54, c.y - r * 0.28), Pos2::new(c.x + r * 0.54, c.y + r * 0.28)],
+                        s,
+                    );
+                }
+                VectorIcon::VolMute => {
+                    painter.line_segment(
+                        [Pos2::new(c.x + r * 0.25, c.y - r * 0.3), Pos2::new(c.x + r * 0.78, c.y + r * 0.3)],
+                        s,
+                    );
+                    painter.line_segment(
+                        [Pos2::new(c.x + r * 0.78, c.y - r * 0.3), Pos2::new(c.x + r * 0.25, c.y + r * 0.3)],
+                        s,
+                    );
+                }
+                _ => {}
+            }
+        }
+        VectorIcon::Upload => {
+            painter.line_segment(
+                [Pos2::new(c.x, c.y + r * 0.35), Pos2::new(c.x, c.y - r * 0.75)],
+                s,
+            );
+            painter.line_segment(
+                [Pos2::new(c.x - r * 0.45, c.y - r * 0.25), Pos2::new(c.x, c.y - r * 0.75)],
+                s,
+            );
+            painter.line_segment(
+                [Pos2::new(c.x + r * 0.45, c.y - r * 0.25), Pos2::new(c.x, c.y - r * 0.75)],
+                s,
+            );
+            painter.line_segment(
+                [Pos2::new(c.x - r * 0.75, c.y + r * 0.45), Pos2::new(c.x - r * 0.75, c.y + r * 0.78)],
+                s,
+            );
+            painter.line_segment(
+                [Pos2::new(c.x - r * 0.75, c.y + r * 0.78), Pos2::new(c.x + r * 0.75, c.y + r * 0.78)],
+                s,
+            );
+            painter.line_segment(
+                [Pos2::new(c.x + r * 0.75, c.y + r * 0.78), Pos2::new(c.x + r * 0.75, c.y + r * 0.45)],
+                s,
+            );
+        }
+        VectorIcon::Copy => {
+            let back = Rect::from_min_max(
+                Pos2::new(c.x - r * 0.72, c.y - r * 0.75),
+                Pos2::new(c.x + r * 0.32, c.y + r * 0.32),
+            );
+            painter.rect_stroke(back, CornerRadius::same(2), s, egui::StrokeKind::Inside);
+            let front = Rect::from_min_max(
+                Pos2::new(c.x - r * 0.28, c.y - r * 0.28),
+                Pos2::new(c.x + r * 0.75, c.y + r * 0.78),
+            );
+            painter.rect_stroke(front, CornerRadius::same(2), s, egui::StrokeKind::Inside);
+        }
+        VectorIcon::OpenFolder => {
+            let box_r = Rect::from_min_max(
+                Pos2::new(c.x - r * 0.82, c.y - r * 0.32),
+                Pos2::new(c.x + r * 0.82, c.y + r * 0.72),
+            );
+            painter.rect_stroke(box_r, CornerRadius::same(2), s, egui::StrokeKind::Inside);
+            painter.line_segment(
+                [Pos2::new(c.x - r * 0.82, c.y - r * 0.32), Pos2::new(c.x - r * 0.65, c.y - r * 0.65)],
+                s,
+            );
+            painter.line_segment(
+                [Pos2::new(c.x - r * 0.65, c.y - r * 0.65), Pos2::new(c.x - r * 0.05, c.y - r * 0.65)],
+                s,
+            );
+            painter.line_segment(
+                [Pos2::new(c.x - r * 0.05, c.y - r * 0.65), Pos2::new(c.x + r * 0.12, c.y - r * 0.32)],
+                s,
+            );
+        }
+        VectorIcon::ExternalLink => {
+            let box_r = Rect::from_min_max(
+                Pos2::new(c.x - r * 0.72, c.y - r * 0.32),
+                Pos2::new(c.x + r * 0.38, c.y + r * 0.75),
+            );
+            painter.line_segment([box_r.left_top(), box_r.left_bottom()], s);
+            painter.line_segment([box_r.left_bottom(), box_r.right_bottom()], s);
+            painter.line_segment([box_r.right_bottom(), Pos2::new(box_r.right(), c.y + r * 0.12)], s);
+            painter.line_segment([box_r.left_top(), Pos2::new(c.x - r * 0.1, box_r.top())], s);
+            let tip = Pos2::new(c.x + r * 0.75, c.y - r * 0.72);
+            painter.line_segment([Pos2::new(c.x - r * 0.08, c.y + r * 0.08), tip], s);
+            painter.line_segment([Pos2::new(tip.x - r * 0.45, tip.y), tip], s);
+            painter.line_segment([Pos2::new(tip.x, tip.y + r * 0.45), tip], s);
+        }
+        VectorIcon::Trash => {
+            painter.line_segment(
+                [Pos2::new(c.x - r * 0.75, c.y - r * 0.48), Pos2::new(c.x + r * 0.75, c.y - r * 0.48)],
+                s,
+            );
+            painter.line_segment(
+                [Pos2::new(c.x - r * 0.25, c.y - r * 0.75), Pos2::new(c.x + r * 0.25, c.y - r * 0.75)],
+                s,
+            );
+            let bin = Rect::from_min_max(
+                Pos2::new(c.x - r * 0.55, c.y - r * 0.48),
+                Pos2::new(c.x + r * 0.55, c.y + r * 0.75),
+            );
+            painter.rect_stroke(bin, CornerRadius::same(1), s, egui::StrokeKind::Inside);
+            painter.line_segment(
+                [Pos2::new(c.x - r * 0.18, c.y - r * 0.15), Pos2::new(c.x - r * 0.18, c.y + r * 0.45)],
+                s,
+            );
+            painter.line_segment(
+                [Pos2::new(c.x + r * 0.18, c.y - r * 0.15), Pos2::new(c.x + r * 0.18, c.y + r * 0.45)],
+                s,
+            );
+        }
+        VectorIcon::QrCode => {
+            let tl = Rect::from_min_max(Pos2::new(c.x - r * 0.75, c.y - r * 0.75), Pos2::new(c.x - r * 0.15, c.y - r * 0.15));
+            let tr = Rect::from_min_max(Pos2::new(c.x + r * 0.15, c.y - r * 0.75), Pos2::new(c.x + r * 0.75, c.y - r * 0.15));
+            let bl = Rect::from_min_max(Pos2::new(c.x - r * 0.75, c.y + r * 0.15), Pos2::new(c.x - r * 0.15, c.y + r * 0.75));
+            painter.rect_stroke(tl, CornerRadius::ZERO, s, egui::StrokeKind::Inside);
+            painter.rect_stroke(tr, CornerRadius::ZERO, s, egui::StrokeKind::Inside);
+            painter.rect_stroke(bl, CornerRadius::ZERO, s, egui::StrokeKind::Inside);
+            painter.rect_filled(
+                Rect::from_min_max(Pos2::new(c.x + r * 0.25, c.y + r * 0.25), Pos2::new(c.x + r * 0.75, c.y + r * 0.75)),
+                CornerRadius::ZERO,
+                color,
+            );
+        }
+    }
 }
 
 fn truncate_str(s: &str, max_chars: usize) -> String {

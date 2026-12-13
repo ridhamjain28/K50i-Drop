@@ -489,6 +489,19 @@ pub enum RegionClipMode {
 /// Applies a crisp Win32 `SetWindowRgn` clip to a borderless window owned by this process
 /// so pixels outside rounded corners are genuinely transparent with zero black edges.
 pub fn apply_window_region_clip(title: &str, width_px: i32, height_px: i32, mode: RegionClipMode) {
+    apply_window_rect_clip(title, 0, 0, width_px, height_px, mode);
+}
+
+/// Applies a Win32 `SetWindowRgn` rounded clip to an arbitrary sub-rectangle `(x1, y1, x2, y2)`
+/// in physical pixels relative to the window's top-left corner.
+pub fn apply_window_rect_clip(
+    title: &str,
+    x1: i32,
+    y1: i32,
+    x2: i32,
+    y2: i32,
+    mode: RegionClipMode,
+) {
     #[cfg(target_os = "windows")]
     {
         use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
@@ -533,21 +546,23 @@ pub fn apply_window_region_clip(title: &str, width_px: i32, height_px: i32, mode
             return;
         }
 
-        let w = width_px.max(1);
-        let h = height_px.max(1);
+        let left = x1;
+        let top = y1;
+        let right = x2.max(left + 2);
+        let bottom = y2.max(top + 2);
         let rgn = unsafe {
             match mode {
                 RegionClipMode::TopNotch(r) => {
                     let d = r * 2;
-                    CreateRoundRectRgn(0, -r, w + 1, h + 1, d, d)
+                    CreateRoundRectRgn(left, top - r, right + 1, bottom + 1, d, d)
                 }
                 RegionClipMode::AllCorners(r) => {
                     let d = r * 2;
-                    CreateRoundRectRgn(0, 0, w + 1, h + 1, d, d)
+                    CreateRoundRectRgn(left, top, right + 1, bottom + 1, d, d)
                 }
                 RegionClipMode::LeftRoundedOnly(r) => {
                     let d = r * 2;
-                    CreateRoundRectRgn(0, 0, w + r + 1, h + 1, d, d)
+                    CreateRoundRectRgn(left, top, right + r + 1, bottom + 1, d, d)
                 }
             }
         };
@@ -559,6 +574,6 @@ pub fn apply_window_region_clip(title: &str, width_px: i32, height_px: i32, mode
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (title, width_px, height_px, mode);
+        let _ = (title, x1, y1, x2, y2, mode);
     }
 }
